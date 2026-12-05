@@ -1,0 +1,53 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ReservationStatus {
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+}
+
+model Reservation {
+  id              String            @id @default(uuid()) @db.Uuid
+  reservationCode String            @unique
+  guestId         String            @db.Uuid
+  roomId          String            @db.Uuid
+  roomTypeId      String            @db.Uuid
+  roomNumber      String            // copied at booking; travels in checked_out
+  checkInDate     DateTime          @db.Date
+  checkOutDate    DateTime          @db.Date
+  status          ReservationStatus @default(CONFIRMED)
+  ratePerNight    Decimal           @db.Decimal(10, 2) // snapshot: later rate changes don't touch this booking
+  totalAmount     Decimal           @db.Decimal(10, 2)
+  idempotencyKey  String            @unique
+  checkedInAt     DateTime?
+  checkedOutAt    DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  allocations     RoomAllocation[]
+}
+
+model RoomAllocation {
+  id            String                   @id @db.Uuid
+  roomId        String                   @map("room_id") @db.Uuid
+  reservationId String                   @map("reservation_id") @db.Uuid
+  reservation   Reservation              @relation(fields: [reservationId], references: [id])
+  stayPeriod    Unsupported("daterange") @map("stay_period") // [check_in, check_out)
+  status        String                   @default("ACTIVE") // ACTIVE | RELEASED
+  createdAt     DateTime                 @default(now()) @map("created_at")
+
+  @@index([roomId])
+  @@map("room_allocations")
+}
+
+model ProcessedEvent {
+  eventId     String   @id @db.Uuid
+  processedAt DateTime @default(now())
+}
