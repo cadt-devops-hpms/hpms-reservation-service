@@ -7,6 +7,13 @@ import {
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { EventsPublisher } from '../common/events';
+import {
+  ReservationCancelled,
+  ReservationCheckedIn,
+  ReservationCheckedOut,
+  ReservationConfirmed,
+  RoutingKeys,
+} from '../common/events/contracts';
 import { PrismaService } from '../common/prisma.service';
 import { GuestClient } from './clients/guest.client';
 import { RoomClient } from './clients/room.client';
@@ -87,11 +94,14 @@ export class ReservationService {
                   daterange(${dto.checkIn}::date, ${dto.checkOut}::date, '[)'), 'ACTIVE')`;
         return r;
       });
-      await this.events.publish('reservation.confirmed', {
-        reservationId: reservation.id,
-        roomId: reservation.roomId,
-        guestId: reservation.guestId,
-      });
+      await this.events.publish<ReservationConfirmed>(
+        RoutingKeys.RESERVATION_CONFIRMED,
+        {
+          reservationId: reservation.id,
+          roomId: reservation.roomId,
+          guestId: reservation.guestId,
+        },
+      );
       return { reservation, replayed: false };
     } catch (e) {
       if (isPgError(e, '23P01')) {
@@ -130,16 +140,20 @@ export class ReservationService {
         `Room ${room.roomNumber} is ${room.status}, not ready`,
       );
     }
+    const checkedInAt = new Date();
     const updated = await this.prisma.reservation.update({
       where: { id },
-      data: { status: 'CHECKED_IN', checkedInAt: new Date() },
+      data: { status: 'CHECKED_IN', checkedInAt },
     });
-    await this.events.publish('reservation.checked_in', {
-      reservationId: id,
-      roomId: r.roomId,
-      guestId: r.guestId,
-      checkedInAt: updated.checkedInAt,
-    });
+    await this.events.publish<ReservationCheckedIn>(
+      RoutingKeys.RESERVATION_CHECKED_IN,
+      {
+        reservationId: id,
+        roomId: r.roomId,
+        guestId: r.guestId,
+        checkedInAt: checkedInAt.toISOString(),
+      },
+    );
     return updated;
   }
 
@@ -148,22 +162,26 @@ export class ReservationService {
     if (r.status !== 'CHECKED_IN') {
       throw new ConflictException(`Reservation is ${r.status}`);
     }
+    const checkedOutAt = new Date();
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`UPDATE room_allocations SET status = 'RELEASED' WHERE reservation_id = ${id}::uuid AND status = 'ACTIVE'`;
       return tx.reservation.update({
         where: { id },
-        data: { status: 'CHECKED_OUT', checkedOutAt: new Date() },
+        data: { status: 'CHECKED_OUT', checkedOutAt },
       });
     });
-    await this.events.publish('reservation.checked_out', {
-      reservationId: id,
-      roomId: r.roomId,
-      roomNumber: r.roomNumber,
-      guestId: r.guestId,
-      nightsCount: daysBetween(r.checkInDate, r.checkOutDate),
-      totalAmount: Number(r.totalAmount),
-      checkedOutAt: updated.checkedOutAt,
-    });
+    await this.events.publish<ReservationCheckedOut>(
+      RoutingKeys.RESERVATION_CHECKED_OUT,
+      {
+        reservationId: id,
+        roomId: r.roomId,
+        roomNumber: r.roomNumber,
+        guestId: r.guestId,
+        nightsCount: daysBetween(r.checkInDate, r.checkOutDate),
+        totalAmount: Number(r.totalAmount),
+        checkedOutAt: checkedOutAt.toISOString(),
+      },
+    );
     return updated;
   }
 
@@ -180,11 +198,14 @@ export class ReservationService {
         data: { status: 'CANCELLED' },
       });
     });
-    await this.events.publish('reservation.cancelled', {
-      reservationId: id,
-      roomId: r.roomId,
-      cancelledAt: new Date(),
-    });
+    await this.events.publish<ReservationCancelled>(
+      RoutingKeys.RESERVATION_CANCELLED,
+      {
+        reservationId: id,
+        roomId: r.roomId,
+        cancelledAt: new Date().toISOString(),
+      },
+    );
     return updated;
   }
 

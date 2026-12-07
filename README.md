@@ -26,17 +26,27 @@ Reservation microservice for the Hotel Property Management System (HPMS). Owns b
 
 ## Local Development
 
+Start the rest of the stack (Postgres, RabbitMQ, guest and room services) from `../hpms-infra` with the dev compose file first. Then:
+
 ```bash
-cp .env.example .env
+cp .env.example .env   # then put in the real passwords from ../hpms-infra/.env and use
+                       # localhost for every host (DB, RabbitMQ, guest :3001, room :3002)
 npm ci
 npx prisma generate
-npx prisma migrate deploy
 npm run start:dev
 ```
 
+The app loads `.env` at startup (`src/load-env.ts`); real environment variables win over it, and containers never see it. Migrations run when the Docker container starts, so `prisma migrate deploy` is only needed against a fresh database. If the Docker `reservation-service` container is running, it already holds port 3003: stop it (`docker stop hpms-reservation-service-1`) or set another `PORT` in `.env`.
+
 ## Tests
 
+The integration tests insert rows, so they run against their own Postgres (`reservation-postgres` on `127.0.0.1:5436`, from this repo's `docker-compose.yml`), never the stack's `reservation_db`. Jest loads `.env` (`test/setup-env.ts`) and swaps `DATABASE_URL` for `TEST_DATABASE_URL`; the suite refuses to run if it ends up connected to any other database.
+
 ```bash
+docker compose up -d --wait  # once: creates reservation_db + reservation_db_test
+env DATABASE_URL=postgresql://reservation_user:<password>@localhost:5436/reservation_db_test npx prisma migrate deploy
 npm test                     # Unit tests (test/unit)
-npm run test:integration     # Overlap constraint integration tests against Postgres (test/integration)
+npm run test:integration     # Overlap constraint integration tests (test/integration)
 ```
+
+`POSTGRES_PASSWORD` and `TEST_DATABASE_URL` in `.env` must use the same password (`openssl rand -hex 16`).

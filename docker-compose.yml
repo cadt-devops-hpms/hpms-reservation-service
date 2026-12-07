@@ -1,0 +1,24 @@
+# Local dev only: a Postgres for the integration tests (reservation_db_test).
+# The app itself runs against the shared Postgres from hpms-infra on 5432.
+services:
+  postgres:
+    image: postgres:16
+    container_name: reservation-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reservation_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-reservation_db}
+    ports:
+      - "127.0.0.1:5436:5432"   # hpms-infra 5432, room 5433, cleaning 5434, guest 5435
+    volumes:
+      - reservation-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-test-db.sh:/docker-entrypoint-initdb.d/init-test-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  reservation-pgdata:

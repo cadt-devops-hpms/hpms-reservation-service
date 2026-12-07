@@ -1,3 +1,4 @@
+import './load-env'; // first: later imports read process.env at load time
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';

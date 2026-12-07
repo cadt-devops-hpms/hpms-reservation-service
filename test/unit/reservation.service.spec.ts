@@ -269,11 +269,14 @@ describe('ReservationService', () => {
       const updated = await service.checkIn(sampleReservation.id);
 
       expect(updated.status).toBe('CHECKED_IN');
+      // The event carries the same instant that was stored, as an ISO string
+      const stored = prisma.reservation.update.mock.calls[0][0].data
+        .checkedInAt as Date;
       expect(events.publish).toHaveBeenCalledWith('reservation.checked_in', {
         reservationId: sampleReservation.id,
         roomId: sampleReservation.roomId,
         guestId: sampleReservation.guestId,
-        checkedInAt,
+        checkedInAt: stored.toISOString(),
       });
     });
   });
@@ -309,6 +312,8 @@ describe('ReservationService', () => {
 
       expect(updated.status).toBe('CHECKED_OUT');
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      const stored = prisma.reservation.update.mock.calls[0][0].data
+        .checkedOutAt as Date;
       expect(events.publish).toHaveBeenCalledWith('reservation.checked_out', {
         reservationId: sampleReservation.id,
         roomId: sampleReservation.roomId,
@@ -316,7 +321,7 @@ describe('ReservationService', () => {
         guestId: sampleReservation.guestId,
         nightsCount: 2,
         totalAmount: 90,
-        checkedOutAt,
+        checkedOutAt: stored.toISOString(),
       });
     });
   });
@@ -352,6 +357,7 @@ describe('ReservationService', () => {
         expect.objectContaining({
           reservationId: sampleReservation.id,
           roomId: sampleReservation.roomId,
+          cancelledAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),
         }),
       );
     });

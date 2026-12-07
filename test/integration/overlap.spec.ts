@@ -3,6 +3,21 @@ import { randomUUID } from 'node:crypto';
 
 const prisma = new PrismaClient();
 
+// These tests insert rows: refuse to run against anything but the test database.
+beforeAll(async () => {
+  const [{ db }] = await prisma.$queryRaw<
+    { db: string }[]
+  >`SELECT current_database() AS db`;
+  const expected = process.env.TEST_DATABASE_URL
+    ? new URL(process.env.TEST_DATABASE_URL).pathname.slice(1)
+    : undefined;
+  if (expected && db !== expected) {
+    throw new Error(
+      `Integration tests connected to "${db}", expected "${expected}"`,
+    );
+  }
+});
+
 afterAll(async () => {
   await prisma.$disconnect();
 });

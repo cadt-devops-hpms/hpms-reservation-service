@@ -2,7 +2,7 @@ import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { Injectable } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { randomUUID } from 'node:crypto';
-import { DomainEvent } from '../contracts';
+import { DomainEvent, RoutingKey } from './contracts';
 
 @Injectable()
 export class EventsPublisher {
@@ -11,7 +11,7 @@ export class EventsPublisher {
     private readonly cls: ClsService,
   ) {}
 
-  build<T>(eventType: string, payload: T): DomainEvent<T> {
+  build<T>(eventType: RoutingKey, payload: T): DomainEvent<T> {
     const correlationId =
       (this.cls.isActive() && this.cls.getId()) || randomUUID();
     return {
@@ -25,7 +25,7 @@ export class EventsPublisher {
     };
   }
 
-  async publish<T>(eventType: string, payload: T): Promise<DomainEvent<T>> {
+  async publish<T>(eventType: RoutingKey, payload: T): Promise<DomainEvent<T>> {
     const evt = this.build(eventType, payload);
     await this.amqp.publish('hpms.events', eventType, evt, {
       persistent: true,

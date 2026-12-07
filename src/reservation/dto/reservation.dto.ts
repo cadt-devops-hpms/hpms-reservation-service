@@ -1,7 +1,36 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUUID, Matches } from 'class-validator';
+import {
+  IsUUID,
+  ValidateBy,
+  ValidationOptions,
+  buildMessage,
+  isISO8601,
+} from 'class-validator';
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+// The regex alone accepts impossible dates such as 2027-02-30, which JS's Date.parse
+// silently rolls over and Postgres rejects with a 500. strict ISO 8601 checks the calendar.
+export const isCalendarDate = (value: unknown): boolean =>
+  typeof value === 'string' &&
+  ISO_DATE_REGEX.test(value) &&
+  isISO8601(value, { strict: true });
+
+export const IsCalendarDate = (validationOptions?: ValidationOptions) =>
+  ValidateBy(
+    {
+      name: 'isCalendarDate',
+      validator: {
+        validate: isCalendarDate,
+        defaultMessage: buildMessage(
+          (eachPrefix) =>
+            `${eachPrefix}$property must be a valid date in YYYY-MM-DD format`,
+          validationOptions,
+        ),
+      },
+    },
+    validationOptions,
+  );
 
 export class CreateReservationDto {
   @ApiProperty({ format: 'uuid' })
@@ -12,12 +41,12 @@ export class CreateReservationDto {
   @IsUUID()
   roomId!: string;
 
-  @ApiProperty({ example: '2026-12-20' })
-  @Matches(ISO_DATE_REGEX, { message: 'checkIn must be YYYY-MM-DD' })
+  @ApiProperty({ format: 'date', example: '2026-12-20' })
+  @IsCalendarDate()
   checkIn!: string;
 
-  @ApiProperty({ example: '2026-12-22' })
-  @Matches(ISO_DATE_REGEX, { message: 'checkOut must be YYYY-MM-DD' })
+  @ApiProperty({ format: 'date', example: '2026-12-22' })
+  @IsCalendarDate()
   checkOut!: string;
 }
 
@@ -26,11 +55,11 @@ export class AvailabilityQueryDto {
   @IsUUID()
   roomTypeId!: string;
 
-  @ApiProperty({ example: '2026-12-20' })
-  @Matches(ISO_DATE_REGEX, { message: 'checkIn must be YYYY-MM-DD' })
+  @ApiProperty({ format: 'date', example: '2026-12-20' })
+  @IsCalendarDate()
   checkIn!: string;
 
-  @ApiProperty({ example: '2026-12-22' })
-  @Matches(ISO_DATE_REGEX, { message: 'checkOut must be YYYY-MM-DD' })
+  @ApiProperty({ format: 'date', example: '2026-12-22' })
+  @IsCalendarDate()
   checkOut!: string;
 }
