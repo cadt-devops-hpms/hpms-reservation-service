@@ -3,6 +3,7 @@ import {
   Get,
   Injectable,
   NestMiddleware,
+  Req,
   Res,
 } from '@nestjs/common';
 import {
@@ -11,6 +12,7 @@ import {
   collectDefaultMetrics,
   register,
 } from 'prom-client';
+import { metricsAllowed } from './api-key.guard';
 
 collectDefaultMetrics(); // process_cpu_seconds_total, nodejs_heap_size_used_bytes, ...
 
@@ -53,7 +55,13 @@ export class MetricsMiddleware implements NestMiddleware {
 @Controller('metrics')
 export class MetricsController {
   @Get()
-  async metrics(@Res() res: any) {
+  async metrics(@Req() req: any, @Res() res: any) {
+    if (!metricsAllowed(req.headers.authorization)) {
+      res
+        .status(401)
+        .json({ statusCode: 401, message: 'Missing or invalid metrics token' });
+      return;
+    }
     res.set('Content-Type', register.contentType);
     res.send(await register.metrics());
   }

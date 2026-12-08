@@ -6,6 +6,7 @@ import { Logger } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { ApiKeyGuard } from './common/api-key.guard';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -22,8 +23,10 @@ async function bootstrap() {
   app.useLogger(logger);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter(logger));
+  // Writes need X-Api-Key when API_KEY is set (Render: no gateway in front of the service).
+  app.useGlobalGuards(new ApiKeyGuard());
 
-  // Swagger under the service's own route prefix so Caddy routes it: /reservations/docs
+  // Swagger under the service's own route prefix (/reservations/docs), so Caddy can route it.
   const serviceName = process.env.SERVICE_NAME || 'reservation-service';
   const docsPrefix = process.env.DOCS_PREFIX || 'reservations';
   const doc = SwaggerModule.createDocument(
