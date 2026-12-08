@@ -7,7 +7,7 @@ Reservation microservice for the Hotel Property Management System (HPMS). Owns b
 - Node.js 22
 - NestJS 11 + TypeScript
 - Prisma 6.x + PostgreSQL 16 (`btree_gist`)
-- RabbitMQ 4 (`@golevelup/nestjs-rabbitmq`, topic exchange `hpms.events`)
+- Events: sent over HTTP to the services that react (`POST /events`, see below)
 - Observability: `nestjs-pino` structured JSON logs (`correlationId`), `prom-client` (`/metrics`), `@nestjs/terminus` (`/health`)
 
 ## Endpoints (port `3003`)
@@ -24,13 +24,32 @@ Reservation microservice for the Hotel Property Management System (HPMS). Owns b
 | `GET /health` | Database health check |
 | `GET /metrics` | Prometheus metrics |
 
+## Events
+
+After the database commit, `EventsPublisher` sends each event as `POST <service URL>/events`
+(`src/common/events/event-delivery.ts`):
+
+| Event | Sent to |
+| --- | --- |
+| `reservation.checked_in` | room-service (room becomes `OCCUPIED`) |
+| `reservation.checked_out` | room-service (`DIRTY`), cleaning-service (cleaning task), guest-service (points) |
+
+- **No waiting:** delivery runs in the background, so check-in and check-out answer at once.
+- **Order:** each receiver gets its events one at a time, in the order they happened.
+- **Retries:** a network error, timeout (`REST_TIMEOUT_MS`, default 10 s) or 5xx is retried, 3 attempts in all.
+  A final failure is logged as `Event delivery failed; giving up` and counted in
+  `hpms_event_deliveries_total{outcome="failed"}`. Receivers ignore duplicates, so retries are safe.
+- **Lost events (known gap):** events are kept in memory, so a restart before delivery loses them.
+  The guide's transactional outbox would close this gap.
+- `reservation.confirmed` and `reservation.cancelled` have no receiver.
+
 ## Local Development
 
-Start the rest of the stack (Postgres, RabbitMQ, guest and room services) from `../hpms-infra` with the dev compose file first. Then:
+Start the rest of the stack (Postgres, guest, room and cleaning services) from `../hpms-infra` with the dev compose file first. Then:
 
 ```bash
 cp .env.example .env   # then put in the real passwords from ../hpms-infra/.env and use
-                       # localhost for every host (DB, RabbitMQ, guest :3001, room :3002)
+                       # localhost for every host (DB, guest :3001, room :3002, cleaning :3004)
 npm ci
 npx prisma generate
 npm run start:dev

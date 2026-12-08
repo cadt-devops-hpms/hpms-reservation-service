@@ -1,15 +1,36 @@
-import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { Injectable } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { randomUUID } from 'node:crypto';
-import { DomainEvent, RoutingKey } from './contracts';
+import { DomainEvent, RoutingKey, RoutingKeys } from './contracts';
+import { EventDelivery, type Subscriber } from './event-delivery';
+
+/** Who reacts to which reservation event: POST <url>/events (event-delivery.ts). */
+export const SUBSCRIBERS: Subscriber[] = [
+  {
+    name: 'room-service',
+    urlEnv: 'ROOM_SERVICE_URL',
+    eventTypes: [
+      RoutingKeys.RESERVATION_CHECKED_IN,
+      RoutingKeys.RESERVATION_CHECKED_OUT,
+    ],
+  },
+  {
+    name: 'guest-service',
+    urlEnv: 'GUEST_SERVICE_URL',
+    eventTypes: [RoutingKeys.RESERVATION_CHECKED_OUT],
+  },
+  {
+    name: 'cleaning-service',
+    urlEnv: 'CLEANING_SERVICE_URL',
+    eventTypes: [RoutingKeys.RESERVATION_CHECKED_OUT],
+  },
+];
 
 @Injectable()
 export class EventsPublisher {
-  constructor(
-    private readonly amqp: AmqpConnection,
-    private readonly cls: ClsService,
-  ) {}
+  private readonly delivery = new EventDelivery(SUBSCRIBERS);
+
+  constructor(private readonly cls: ClsService) {}
 
   build<T>(eventType: RoutingKey, payload: T): DomainEvent<T> {
     const correlationId =
@@ -25,13 +46,10 @@ export class EventsPublisher {
     };
   }
 
-  async publish<T>(eventType: RoutingKey, payload: T): Promise<DomainEvent<T>> {
+  /** Returns at once: delivery and retries run in the background. */
+  publish<T>(eventType: RoutingKey, payload: T): Promise<DomainEvent<T>> {
     const evt = this.build(eventType, payload);
-    await this.amqp.publish('hpms.events', eventType, evt, {
-      persistent: true,
-      messageId: evt.eventId,
-      contentType: 'application/json',
-    });
-    return evt;
+    void this.delivery.dispatch(evt);
+    return Promise.resolve(evt);
   }
 }
