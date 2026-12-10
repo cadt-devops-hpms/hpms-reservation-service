@@ -2,6 +2,19 @@
 
 Reservation microservice for the Hotel Property Management System (HPMS). Owns bookings, stay lifecycle (`CONFIRMED -> CHECKED_IN -> CHECKED_OUT` or `CONFIRMED -> CANCELLED`), room availability queries, and database-enforced double-booking prevention via PostgreSQL `btree_gist` exclusion constraints.
 
+## Live deployment
+
+Deployed on [Render](https://render.com) (free plan, Singapore) with its own [Neon](https://neon.tech) PostgreSQL database.
+
+| | URL |
+|---|---|
+| API | https://hpms-reservation-service.onrender.com/reservations |
+| Swagger UI (docs) | https://hpms-reservation-service.onrender.com/reservations/docs |
+| OpenAPI JSON | https://hpms-reservation-service.onrender.com/reservations/docs-json |
+| Health | https://hpms-reservation-service.onrender.com/health |
+
+Free Render services sleep after 15 idle minutes, so the first request can take about a minute. Writes (`POST`, `PATCH`) need the `X-Api-Key` header.
+
 ## Stack
 
 - Node.js 22
